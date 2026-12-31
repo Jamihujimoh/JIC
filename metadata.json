@@ -1,0 +1,6 @@
+{
+  "name": "Jimskay Connection",
+  "description": "Remote encrypted internet sharing between Android devices via unique ID, approval workflow, VPNService tunnel, and provider gateway.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
