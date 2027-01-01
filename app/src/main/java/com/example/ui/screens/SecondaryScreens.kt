@@ -29,8 +29,10 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -51,10 +53,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.JicUiState
+import com.example.R
 import com.example.database.KnownDeviceEntity
+import com.example.models.DnsPreset
 import com.example.models.ThemeMode
 import com.example.ui.components.EmptyStatePanel
 import com.example.ui.components.JicCard
@@ -386,6 +391,10 @@ fun SettingsScreen(
     onToggleNotifications: (Boolean) -> Unit,
     onToggleAutoReconnect: (Boolean) -> Unit,
     onToggleTrustedAutoApprove: (Boolean) -> Unit,
+    onSelectDnsPreset: (DnsPreset) -> Unit,
+    onToggleLowLatencyMode: (Boolean) -> Unit,
+    onRunLatencyTest: () -> Unit,
+    onUseFastestDns: () -> Unit,
     onOpenDevices: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenAuth: () -> Unit,
@@ -480,6 +489,110 @@ fun SettingsScreen(
                         modifier = Modifier.height(48.dp)
                     ) {
                         Icon(Icons.Filled.CheckCircle, contentDescription = "Ping backend", modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+
+        // Performance & DNS Optimizer (real latency & tunnel tuning — no fake multipliers)
+        item {
+            JicCard(highlighted = state.settings.lowLatencyMode) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Speed, contentDescription = null, tint = JicEmerald)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.optimizer_title), style = MaterialTheme.typography.titleLarge)
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    stringResource(R.string.optimizer_honest_note),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(stringResource(R.string.optimizer_dns_label), style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DnsPreset.entries.forEach { preset ->
+                        FilterChip(
+                            selected = state.settings.dnsPreset == preset,
+                            onClick = { onSelectDnsPreset(preset) },
+                            label = { Text(preset.label) },
+                            modifier = Modifier.testTag("dns_preset_${preset.name.lowercase()}")
+                        )
+                    }
+                }
+                Text(
+                    "Active DNS: ${state.settings.dnsPreset.primaryIp} / ${state.settings.dnsPreset.secondaryIp}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = JicCyan
+                )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                SettingToggleRow(
+                    title = stringResource(R.string.optimizer_low_latency_title),
+                    subtitle = stringResource(R.string.optimizer_low_latency_desc),
+                    checked = state.settings.lowLatencyMode,
+                    onChange = onToggleLowLatencyMode
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = onRunLatencyTest,
+                        enabled = !state.latencyTesting,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("settings_test_latency_button")
+                    ) {
+                        if (state.latencyTesting) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.optimizer_testing))
+                        } else {
+                            Text(stringResource(R.string.optimizer_test_ping))
+                        }
+                    }
+                    if (state.latencyResults.any { it.preset != null && it.latencyMs != null }) {
+                        OutlinedButton(
+                            onClick = onUseFastestDns,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.height(48.dp).testTag("settings_use_fastest_dns_button")
+                        ) {
+                            Text(stringResource(R.string.optimizer_use_fastest))
+                        }
+                    }
+                }
+                if (state.latencyResults.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val fastestMs = state.latencyResults
+                        .filter { it.preset != null && it.latencyMs != null }
+                        .minOfOrNull { it.latencyMs ?: Long.MAX_VALUE }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        state.latencyResults.forEach { res ->
+                            val isFastest = res.preset != null && res.latencyMs != null && res.latencyMs == fastestMs
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "${res.label} (${res.host})",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (isFastest) JicEmerald else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    res.latencyMs?.let { "${it} ms" } ?: "Unreachable",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = when {
+                                        res.latencyMs == null -> JicCrimson
+                                        isFastest -> JicEmerald
+                                        res.latencyMs < 120L -> JicCyan
+                                        else -> JicAmber
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }

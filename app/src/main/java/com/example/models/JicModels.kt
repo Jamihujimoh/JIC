@@ -40,6 +40,12 @@ enum class ThemeMode(val label: String) {
     SYSTEM("System Default")
 }
 
+enum class DnsPreset(val label: String, val primaryIp: String, val secondaryIp: String) {
+    CLOUDFLARE("Cloudflare", "1.1.1.1", "1.0.0.1"),
+    GOOGLE("Google DNS", "8.8.8.8", "8.8.4.4"),
+    QUAD9("Quad9", "9.9.9.9", "149.112.112.112")
+}
+
 @JsonClass(generateAdapter = true)
 data class UserProfile(
     val id: String,
@@ -169,5 +175,7 @@ data class AppSettings(
     val maxDataLimitMb: Long = 0L,
     val maxDurationMinutes: Int = 0,
     val allowTrustedAutoApprove: Boolean = false,
-    val onboardingCompleted: Boolean = false
+    val onboardingCompleted: Boolean = false,
+    val dnsPreset: DnsPreset = DnsPreset.CLOUDFLARE,
+    val lowLatencyMode: Boolean = true
 )

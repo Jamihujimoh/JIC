@@ -209,12 +209,16 @@ class ProviderGatewayService : Service() {
                 val upstream = cm.activeNetwork
                 val socket = upstream?.socketFactory?.createSocket() ?: Socket()
                 socket.tcpNoDelay = true
+                runCatching {
+                    socket.receiveBufferSize = 64 * 1024
+                    socket.sendBufferSize = 64 * 1024
+                }
                 socket.connect(InetSocketAddress(InetAddress.getByAddress(ipBytes), port), 12000)
                 tcpSockets[flowId] = socket
                 sendEncryptedFrame(TunnelFraming.TYPE_TCP_OPEN_OK, flowId)
 
                 val input = socket.getInputStream()
-                val buf = ByteArray(8192)
+                val buf = ByteArray(16384)
                 while (isActive) {
                     val read = input.read(buf)
                     if (read <= 0) break

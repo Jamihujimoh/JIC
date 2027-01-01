@@ -103,6 +103,7 @@ class JicVpnService : VpnService() {
                 val dns1 = intent.getStringExtra(EXTRA_DNS_1) ?: "1.1.1.1"
                 val dns2 = intent.getStringExtra(EXTRA_DNS_2) ?: "8.8.8.8"
                 val mtu = intent.getIntExtra(EXTRA_MTU, 1280)
+                val lowLatency = intent.getBooleanExtra(EXTRA_LOW_LATENCY, true)
                 providerName = intent.getStringExtra(EXTRA_PROVIDER_NAME) ?: "JIC Provider"
 
                 if (sId.isBlank() || relayUrl.isBlank() || relayToken.isBlank()) {
@@ -115,7 +116,7 @@ class JicVpnService : VpnService() {
                 }
 
                 startForegroundBanner("Connecting to $providerName", "Establishing encrypted tunnel...")
-                startTunnel(sId, relayUrl, relayToken, localIp, dns1, dns2, mtu)
+                startTunnel(sId, relayUrl, relayToken, localIp, dns1, dns2, mtu, lowLatency)
             }
         }
         return START_NOT_STICKY
@@ -147,7 +148,8 @@ class JicVpnService : VpnService() {
         localIp: String,
         dns1: String,
         dns2: String,
-        mtu: Int
+        mtu: Int,
+        lowLatency: Boolean
     ) {
         sessionId = sId
         rxBytes.set(0L)
@@ -160,9 +162,10 @@ class JicVpnService : VpnService() {
         sessionKey = TunnelCrypto.deriveSymmetricKeyFromToken(sId, relayToken)
 
         // Exclude this app's own sockets from the VPN interface as defense-in-depth alongside protect()
+        val effectiveMtu = if (lowLatency) maxOf(mtu, 1360) else mtu
         val builder = Builder()
             .setSession("Jimskay Internet Connection")
-            .setMtu(mtu.coerceIn(1200, 1500))
+            .setMtu(effectiveMtu.coerceIn(1200, 1500))
             .addAddress(localIp, 24)
             .addRoute("0.0.0.0", 0)
             .addDnsServer(dns1)
@@ -181,30 +184,45 @@ class JicVpnService : VpnService() {
         tunInterface = pfd
         tunOutput = FileOutputStream(pfd.fileDescriptor)
 
-        connectRelaySocket(relayUrl, sId, relayToken)
+        connectRelaySocket(relayUrl, sId, relayToken, lowLatency)
         startStatsLoop()
     }
 
-    private fun connectRelaySocket(relayUrl: String, sId: String, relayToken: String) {
+    private fun connectRelaySocket(
+        relayUrl: String,
+        sId: String,
+        relayToken: String,
+        lowLatency: Boolean
+    ) {
         val protectedFactory = object : SocketFactory() {
             private val delegate = getDefault()
-            override fun createSocket(): Socket = delegate.createSocket().also { protect(it) }
+            private fun Socket.tuneAndProtect(): Socket = apply {
+                protect(this)
+                if (lowLatency) {
+                    runCatching {
+                        tcpNoDelay = true
+                        receiveBufferSize = 64 * 1024
+                        sendBufferSize = 64 * 1024
+                    }
+                }
+            }
+            override fun createSocket(): Socket = delegate.createSocket().tuneAndProtect()
             override fun createSocket(host: String?, port: Int): Socket =
-                delegate.createSocket(host, port).also { protect(it) }
+                delegate.createSocket(host, port).tuneAndProtect()
             override fun createSocket(
                 host: String?,
                 port: Int,
                 localHost: java.net.InetAddress?,
                 localPort: Int
-            ): Socket = delegate.createSocket(host, port, localHost, localPort).also { protect(it) }
+            ): Socket = delegate.createSocket(host, port, localHost, localPort).tuneAndProtect()
             override fun createSocket(host: java.net.InetAddress?, port: Int): Socket =
-                delegate.createSocket(host, port).also { protect(it) }
+                delegate.createSocket(host, port).tuneAndProtect()
             override fun createSocket(
                 address: java.net.InetAddress?,
                 port: Int,
                 localAddress: java.net.InetAddress?,
                 localPort: Int
-            ): Socket = delegate.createSocket(address, port, localAddress, localPort).also { protect(it) }
+            ): Socket = delegate.createSocket(address, port, localAddress, localPort).tuneAndProtect()
         }
 
         val client = OkHttpClient.Builder()
@@ -533,6 +551,7 @@ class JicVpnService : VpnService() {
         const val EXTRA_DNS_1 = "extra_dns_1"
         const val EXTRA_DNS_2 = "extra_dns_2"
         const val EXTRA_MTU = "extra_mtu"
+        const val EXTRA_LOW_LATENCY = "extra_low_latency"
         const val EXTRA_PROVIDER_NAME = "extra_provider_name"
 
         fun prepareStartIntent(
@@ -543,7 +562,8 @@ class JicVpnService : VpnService() {
             providerName: String,
             localIp: String = "10.88.0.2",
             dnsServers: List<String> = listOf("1.1.1.1", "8.8.8.8"),
-            mtu: Int = 1280
+            mtu: Int = 1280,
+            lowLatencyMode: Boolean = true
         ): Intent = Intent(context, JicVpnService::class.java).apply {
             action = ACTION_CONNECT
             putExtra(EXTRA_SESSION_ID, sessionId)
@@ -552,8 +572,9 @@ class JicVpnService : VpnService() {
             putExtra(EXTRA_PROVIDER_NAME, providerName)
             putExtra(EXTRA_LOCAL_IP, localIp)
             putExtra(EXTRA_DNS_1, dnsServers.getOrElse(0) { "1.1.1.1" })
-            putExtra(EXTRA_DNS_2, dnsServers.getOrElse(1) { "8.8.8.8" })
+            putExtra(EXTRA_DNS_2, dnsServers.getOrElse(1) { "1.0.0.1" })
             putExtra(EXTRA_MTU, mtu)
+            putExtra(EXTRA_LOW_LATENCY, lowLatencyMode)
         }
 
         fun disconnect(context: Context) {

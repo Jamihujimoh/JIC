@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.BuildConfig
 import com.example.models.AppSettings
+import com.example.models.DnsPreset
 import com.example.models.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -24,6 +25,8 @@ class SettingsStore(private val context: Context) {
     val settingsFlow: Flow<AppSettings> = context.jicSettingsDataStore.data.map { prefs ->
         val themeStr = prefs[KEY_THEME_MODE] ?: ThemeMode.DARK.name
         val themeMode = runCatching { ThemeMode.valueOf(themeStr) }.getOrDefault(ThemeMode.DARK)
+        val dnsStr = prefs[KEY_DNS_PRESET] ?: DnsPreset.CLOUDFLARE.name
+        val dnsPreset = runCatching { DnsPreset.valueOf(dnsStr) }.getOrDefault(DnsPreset.CLOUDFLARE)
         AppSettings(
             apiBaseUrl = prefs[KEY_API_BASE_URL] ?: BuildConfig.DEFAULT_API_BASE_URL,
             wsBaseUrl = prefs[KEY_WS_BASE_URL] ?: BuildConfig.DEFAULT_WS_BASE_URL,
@@ -36,7 +39,9 @@ class SettingsStore(private val context: Context) {
             maxDataLimitMb = prefs[KEY_MAX_DATA_MB] ?: 0L,
             maxDurationMinutes = prefs[KEY_MAX_DURATION_MIN] ?: 0,
             allowTrustedAutoApprove = prefs[KEY_TRUSTED_AUTO] ?: false,
-            onboardingCompleted = prefs[KEY_ONBOARDING_DONE] ?: false
+            onboardingCompleted = prefs[KEY_ONBOARDING_DONE] ?: false,
+            dnsPreset = dnsPreset,
+            lowLatencyMode = prefs[KEY_LOW_LATENCY] ?: true
         )
     }
 
@@ -45,6 +50,9 @@ class SettingsStore(private val context: Context) {
             val currentTheme = runCatching {
                 ThemeMode.valueOf(prefs[KEY_THEME_MODE] ?: ThemeMode.DARK.name)
             }.getOrDefault(ThemeMode.DARK)
+            val currentDns = runCatching {
+                DnsPreset.valueOf(prefs[KEY_DNS_PRESET] ?: DnsPreset.CLOUDFLARE.name)
+            }.getOrDefault(DnsPreset.CLOUDFLARE)
             val current = AppSettings(
                 apiBaseUrl = prefs[KEY_API_BASE_URL] ?: BuildConfig.DEFAULT_API_BASE_URL,
                 wsBaseUrl = prefs[KEY_WS_BASE_URL] ?: BuildConfig.DEFAULT_WS_BASE_URL,
@@ -57,7 +65,9 @@ class SettingsStore(private val context: Context) {
                 maxDataLimitMb = prefs[KEY_MAX_DATA_MB] ?: 0L,
                 maxDurationMinutes = prefs[KEY_MAX_DURATION_MIN] ?: 0,
                 allowTrustedAutoApprove = prefs[KEY_TRUSTED_AUTO] ?: false,
-                onboardingCompleted = prefs[KEY_ONBOARDING_DONE] ?: false
+                onboardingCompleted = prefs[KEY_ONBOARDING_DONE] ?: false,
+                dnsPreset = currentDns,
+                lowLatencyMode = prefs[KEY_LOW_LATENCY] ?: true
             )
             val updated = transform(current)
             prefs[KEY_API_BASE_URL] = updated.apiBaseUrl.trim()
@@ -72,6 +82,8 @@ class SettingsStore(private val context: Context) {
             prefs[KEY_MAX_DURATION_MIN] = updated.maxDurationMinutes
             prefs[KEY_TRUSTED_AUTO] = updated.allowTrustedAutoApprove
             prefs[KEY_ONBOARDING_DONE] = updated.onboardingCompleted
+            prefs[KEY_DNS_PRESET] = updated.dnsPreset.name
+            prefs[KEY_LOW_LATENCY] = updated.lowLatencyMode
         }
     }
 
@@ -88,5 +100,7 @@ class SettingsStore(private val context: Context) {
         private val KEY_MAX_DURATION_MIN = intPreferencesKey("max_duration_min")
         private val KEY_TRUSTED_AUTO = booleanPreferencesKey("trusted_auto_approve")
         private val KEY_ONBOARDING_DONE = booleanPreferencesKey("onboarding_completed")
+        private val KEY_DNS_PRESET = stringPreferencesKey("dns_preset")
+        private val KEY_LOW_LATENCY = booleanPreferencesKey("low_latency_mode")
     }
 }

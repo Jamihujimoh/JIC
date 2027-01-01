@@ -44,4 +44,14 @@
     <string name="nav_settings">Settings</string>
     <string name="nav_devices">Devices</string>
     <string name="nav_history">History</string>
+
+    <!-- Performance & DNS Optimizer -->
+    <string name="optimizer_title">Performance &amp; DNS Optimizer</string>
+    <string name="optimizer_honest_note">No app can multiply carrier or Wi-Fi speed by 20x. These real tools lower DNS lookup delay and tunnel overhead so pages respond faster.</string>
+    <string name="optimizer_dns_label">Fast Tunnel DNS Resolver</string>
+    <string name="optimizer_low_latency_title">Low-Latency Tunnel Tuning</string>
+    <string name="optimizer_low_latency_desc">Enables TCP_NODELAY, 64 KB socket buffers, and tuned MTU (1360) for faster response times.</string>
+    <string name="optimizer_test_ping">Test Real Latency</string>
+    <string name="optimizer_testing">Testing…</string>
+    <string name="optimizer_use_fastest">Use Fastest</string>
 </resources>

@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.jimskayjic.vkrqmn"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0.0"
+    versionCode = 2
+    versionName = "2.0"
 
     buildConfigField("String", "DEFAULT_API_BASE_URL", "\"\"")
     buildConfigField("String", "DEFAULT_WS_BASE_URL", "\"\"")

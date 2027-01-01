@@ -13,6 +13,7 @@ import com.example.models.AppSettings
 import com.example.models.ConnectionRequestItem
 import com.example.models.ConnectionState
 import com.example.models.DeviceInfo
+import com.example.models.DnsPreset
 import com.example.models.NetworkSnapshot
 import com.example.models.OperatingMode
 import com.example.models.ThemeMode
@@ -30,6 +31,8 @@ import com.example.networking.ForgotPasswordRequest
 import com.example.networking.JicApiFactory
 import com.example.networking.JicApiService
 import com.example.networking.JicSignalingClient
+import com.example.networking.LatencyResult
+import com.example.networking.NetworkOptimizer
 import com.example.networking.SignalingEvent
 import com.example.networking.StunDiscoveryClient
 import com.example.security.InputValidators
@@ -89,7 +92,9 @@ data class JicUiState(
     val knownDevices: List<KnownDeviceEntity> = emptyList(),
     val recentTrafficSamples: List<TrafficSampleEntity> = emptyList(),
     val totalRxBytes: Long = 0L,
-    val totalTxBytes: Long = 0L
+    val totalTxBytes: Long = 0L,
+    val latencyTesting: Boolean = false,
+    val latencyResults: List<LatencyResult> = emptyList()
 ) {
     val isBackendConfigured: Boolean
         get() = settings.apiBaseUrl.isNotBlank()
@@ -375,7 +380,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setThemeMode(mode: ThemeMode) = updateSettings { it.copy(themeMode = mode) }
+    fun setDnsPreset(preset: DnsPreset) = updateSettings { it.copy(dnsPreset = preset) }
     fun completeOnboarding() = updateSettings { it.copy(onboardingCompleted = true) }
+
+    fun runLatencyTest() {
+        if (_uiState.value.latencyTesting) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(latencyTesting = true) }
+            val results = NetworkOptimizer.measureAll(_uiState.value.settings.apiBaseUrl)
+            _uiState.update { it.copy(latencyTesting = false, latencyResults = results) }
+        }
+    }
+
+    fun selectFastestDns() {
+        val fastest = _uiState.value.latencyResults
+            .filter { it.preset != null && it.latencyMs != null }
+            .minByOrNull { it.latencyMs!! }
+            ?.preset
+        if (fastest != null) {
+            setDnsPreset(fastest)
+            _events.tryEmit(JicUiEvent.Toast("Switched VPN DNS to ${fastest.label} (${fastest.primaryIp})"))
+        } else {
+            _events.tryEmit(JicUiEvent.Toast("Run the latency test first to find the fastest DNS"))
+        }
+    }
 
     fun clearBanners() {
         _uiState.update { it.copy(errorBanner = null, statusBanner = null, authError = null) }
@@ -669,6 +697,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 pendingVpnConsent = true
             )
         }
+        val settings = _uiState.value.settings
+        val preferredDns = listOf(settings.dnsPreset.primaryIp, settings.dnsPreset.secondaryIp)
         val intent = JicVpnService.prepareStartIntent(
             context = getApplication(),
             sessionId = tunnel.sessionId,
@@ -676,8 +706,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             relayToken = tunnel.relayToken,
             providerName = providerName,
             localIp = tunnel.localTunnelIp,
-            dnsServers = tunnel.dnsServers,
-            mtu = tunnel.mtu
+            dnsServers = preferredDns,
+            mtu = tunnel.mtu,
+            lowLatencyMode = settings.lowLatencyMode
         )
         pendingVpnIntent = intent
         _events.tryEmit(JicUiEvent.RequestVpnPermission(intent))
